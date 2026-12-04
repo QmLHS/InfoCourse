@@ -297,7 +297,7 @@ Import convenzionale: `import pandas as pd`.
 
 | Funzione | Scopo | Argomenti principali |
 |:---|:---|:--- |
-| `pd.read_csv(file)` | Legge un CSV | `sep=`, `delimiter=`, `header=`, `names=`, `index_col=`, `dtype=`, `skiprows=`, `decimal=`, `na_values=`, `encoding=`, `parse_dates=` |
+| `pd.read_csv(file)` | Legge un CSV | `sep=`, `delimiter=`, `header=`, `names=`, `index_col=`, `dtype=`, `skiprows=`, `decimal=`, `na_values=`, `encoding=`, `parse_dates=`, `dayfirst=` (date col giorno prima del mese), `nrows=`, `usecols=` |
 | `pd.read_excel(file)` | Legge un foglio Excel | `sheet_name=` |
 | `pd.read_json(file)` | Legge un JSON |  |
 | `df.to_csv(file)` | Salva su CSV |  |
@@ -326,6 +326,7 @@ Import convenzionale: `import pandas as pd`.
 | `df.iloc[righe, colonne]` | Selezione per **posizione** |
 | `df[df['col'] > 10]` | Indicizzazione booleana |
 | `df['col'].isin([...])` | `True` dove il valore è nell'elenco |
+| `df[maschera].copy()` | Una tabella **nuova** dal filtro, a cui si possono aggiungere colonne senza `SettingWithCopyWarning` (`L10_b`) |
 
 > **Le condizioni si compongono con `&`, `|`, `~`**, non con `and`/`or`/`not`, e ogni pezzo va fra parentesi: `df[(df['a'] > 1) & (df['b'] == "x")]`.
 
@@ -338,9 +339,13 @@ Import convenzionale: `import pandas as pd`.
 | `del df['col']` / `df.drop(columns=[...])` | Elimina colonne |
 | `df.drop(index=[...])` | Elimina righe |
 | `df.isnull()` / `df.notnull()` / `df.notna()` | Maschere per i valori mancanti |
-| `df.dropna()` | Elimina le righe con valori mancanti — `subset=`, `how=` |
+| `df.isnull().sum(axis=1)` | Mancanti per riga: serve a scegliere `thresh=` |
+| `df.dropna()` | Elimina le righe con valori mancanti — `subset=`, `how=`, `thresh=` (almeno tanti valori presenti) |
 | `df.sort_values('col')` | Ordina per colonna — `ascending=` |
-| `df.drop_duplicates()` | Elimina righe duplicate |
+| `df.drop_duplicates()` | Elimina righe duplicate — `subset=` (quali colonne contano), `keep="first"`/`"last"`/`False` (quale copia tenere) |
+| `df.duplicated()` | Maschera delle righe che ripetono una riga già vista |
+| `serie.str.strip()` / `.str.replace(a, b)` / `.str.contains(s, na=False)` | Metodi delle stringhe su ogni valore di una colonna di testo, anche sui nomi delle colonne (`df.columns.str.strip()`); `na=False` per avere una maschera senza `NaN` |
+| `serie.dt.year` / `.dt.month` / `.dt.day` / `.dt.days` | Parti di una data; i giorni di una durata, la differenza fra due date (`L10_a`, `L10_c`) |
 | `df.set_index('col')` / `df.reset_index()` | Imposta / azzera l'indice |
 | `df.sort_index()` | Ordina per indice |
 
@@ -349,16 +354,22 @@ Import convenzionale: `import pandas as pd`.
 | Costrutto | Scopo |
 |:---|:--- |
 | `.min()` `.max()` `.sum()` `.mean()` `.median()` `.std()` `.var()` | Statistiche su colonna o DataFrame |
+| `.mean(skipna=False)` | Non ignora i mancanti: basta un `NaN` e il risultato è `nan` |
+| `df.mean(numeric_only=True)` | Statistiche solo sulle colonne numeriche, ignorando quelle di testo |
 | `.count()` | Numero di valori non nulli |
-| `.size()` | Numero di elementi, nulli compresi |
+| `df.size` | Numero di celle, righe per colonne, nulli compresi: è un **attributo**, senza tonde, come `shape` |
 | `.idxmax()` / `.idxmin()` | **Etichetta** della riga col valore massimo / minimo |
 | `.unique()` | Valori distinti |
 | `df.groupby('col')` | Raggruppa; si combina con le funzioni sopra |
 | `df.groupby(['c1', 'c2'])` | Raggruppamento su più chiavi |
 | `.get_group(valore)` | Estrae un singolo gruppo |
 | `groupby(..., as_index=False)` | Lascia la chiave come colonna invece che come indice |
+| `groupby(..., dropna=False)` | Tiene le righe con la chiave mancante, come un gruppo in più: senza, il `groupby` le scarta in silenzio |
+| `df.groupby('col').size()` | Righe di ogni gruppo, nulli compresi: qui `size()` è un **metodo**, con le tonde |
 
 > `.idxmax()` dà **l'etichetta**, non il valore: `df['col'].max()` dà quanto, `df['col'].idxmax()` dà chi.
+
+> Con una colonna di testo nella tabella, `df.mean()` e `df.groupby('col').mean()` si fermano con un errore: prima si scelgono le colonne numeriche, `df[['a', 'b']].mean()`.
 
 ### Combinare più DataFrame
 
@@ -366,12 +377,35 @@ Import convenzionale: `import pandas as pd`.
 |:---|:--- |
 | `pd.merge(df1, df2, on='chiave')` | Fusione su colonna comune |
 | `pd.merge(..., left_on=, right_on=)` | Chiavi con nomi diversi |
-| `pd.merge(..., how='inner'/'left'/'outer')` | Tipo di giunzione |
+| `pd.merge(..., how='inner'/'left'/'right'/'outer')` | Tipo di giunzione |
+| `pd.merge(..., left_index=True, right_index=True)` | La chiave nell'indice invece che in una colonna; si combina con `left_on=`/`right_on=` (`L10_d`) |
+| `pd.merge(..., suffixes=('_a', '_b'))` | I suffissi delle colonne con lo stesso nome, al posto di `_x` e `_y` |
+| `pd.merge(..., indicator=True)` | La colonna `_merge`: `both`, `left_only`, `right_only` |
 | `pd.concat([df1, df2])` | Concatenazione — `axis=0` righe, `axis=1` colonne |
+| `pd.concat({chiave: df, ...})` | Concatenazione da un dizionario: la chiave diventa il primo livello dell'indice (`L10_d`) |
+| `pd.concat(..., ignore_index=True)` | Rinumera l'indice invece di tenere quelli di partenza |
+| `pd.concat(..., keys=[...])` | Un'etichetta per ogni pezzo: il primo livello dell'indice, come con il dizionario, o con `axis=1` i nomi delle colonne |
+| `pd.merge(..., validate='one_to_one')` | Verifica la cardinalità della chiave (`'one_to_many'`, `'many_to_one'`, o in breve `'1:1'`, `'1:m'`, `'m:1'`, come in `L10_d`): errore se non è quella attesa |
+
+### Categorie e tabelle (L10_e)
+
+| Costrutto | Scopo |
+|:---|:--- |
+| `pd.cut(serie, bins=, labels=)` | Divide una colonna numerica in classi |
+| `serie.astype('category')` / `pd.Categorical(serie, categories=[...], ordered=True)` | Colonna categoriale, con i livelli e il loro ordine |
+| `serie.value_counts(normalize=True)` | Le proporzioni invece dei conteggi; `sort=False` tiene l'ordine dei livelli, `dropna=False` conta anche i mancanti |
+| `pd.crosstab(df['r'], df['c'])` | Tabella di frequenza a doppia entrata — `normalize='index'`/`'columns'`/`'all'` per le proporzioni |
+| `pd.crosstab(..., margins=True)` | Aggiunge i totali di riga e di colonna (`All`) |
+| `df.pivot_table(values=, index=, columns=, aggfunc=)` | Tabella pivot: una statistica per ogni combinazione di due chiavi |
+| `df.apply(f, axis=)` / `serie.apply(f)` | Applica una funzione riga per riga, colonna per colonna o elemento per elemento |
+| `serie.map(dizionario)` | Sostituisce ogni valore con quello che il dizionario gli associa; un valore che non è fra le chiavi diventa `NaN` |
+| `df.groupby('k')['c'].transform('mean')` | La statistica del gruppo ripetuta su ogni riga: una Series lunga quanto il DataFrame |
+
+> `groupby`, `pivot_table` e `crosstab` rispondono alla stessa domanda in tre forme: `groupby` dà una Series o un DataFrame lungo, `pivot_table` una tabella con una chiave sulle righe e una sulle colonne, `crosstab` conta (o fa le proporzioni) senza bisogno di una colonna di valori.
 
 ### Si vede anche
 
-`pivot_table`, `apply`, `pd.Series(...)` e `pd.DataFrame(...)` come costruttori, `melt`, `stack`/`unstack`, `.diff()`, `.div(axis=)`. Servono a capire cosa sa fare la libreria.
+`pd.Series(...)` e `pd.DataFrame(...)` come costruttori, `melt`, `stack`/`unstack`, `.diff()`, `.div(axis=)`. Servono a capire cosa sa fare la libreria.
 
 ## 12. Matplotlib (L11)
 
